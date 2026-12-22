@@ -172,4 +172,22 @@ public class PageActionsTests : TestBase
         // Assert
         Console.WriteLine($"Successfully created page with HTML from {htmlFileName}");
     }
+
+    [TestMethod]
+    public async Task GetNumberProperty_ReturnsPropertyValue()
+    {
+        // Arrange
+        var input = new PageNumberPropertyRequest
+        {
+            PropertyId = "A%5B%3CJ",
+            DatabaseId = "33a3f415-6cdc-8092-b465-d7280d6b8bed",
+            PageId = "33a3f415-6cdc-80bb-8708-e8dbd29fedc2"
+        };
+
+        // Act
+        var result = await _actions.GetNumberProperty(input);
+
+        // Assert
+        Console.WriteLine(result.PropertyValue);
+    }
 }

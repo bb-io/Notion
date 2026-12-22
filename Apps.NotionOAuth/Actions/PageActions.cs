@@ -228,8 +228,8 @@ public class PageActions(InvocationContext invocationContext, IFileManagementCli
 
         var value = response["type"]!.ToString() switch
         {
-            DatabasePropertyTypes.Number => response["number"]!.ToObject<decimal>(),
-            DatabasePropertyTypes.UniqueId => response["unique_id"]!["number"]!.ToObject<decimal>(),
+            DatabasePropertyTypes.Number => response["number"]!.ToObject<decimal?>(),
+            DatabasePropertyTypes.UniqueId => response["unique_id"]!["number"]!.ToObject<decimal?>(),
             _ => throw new PluginMisconfigurationException("Given ID does not stand for a number value property")
         };
 
