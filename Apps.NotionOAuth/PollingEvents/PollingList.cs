@@ -5,6 +5,7 @@ using Apps.NotionOAuth.PollingEvents.Models.Memory;
 using Apps.NotionOAuth.PollingEvents.Models.Requests;
 using Apps.NotionOAuth.Services;
 using Blackbird.Applications.SDK.Blueprints;
+using Blackbird.Applications.Sdk.Common;
 using Blackbird.Applications.Sdk.Common.Invocation;
 using Blackbird.Applications.Sdk.Common.Polling;
 
@@ -13,28 +14,28 @@ namespace Apps.NotionOAuth.PollingEvents;
 [PollingEventList("Pages")]
 public class PollingList(InvocationContext invocationContext) : NotionInvocable(invocationContext)
 {
-    [PollingEvent("On pages created", "Monitors pages whose has created within a specified time range.")]
-    public Task<PollingEventResponse<DateMemory, ListPagesResponse>> OnPagesCreated(
+    [PollingEvent("On page created", "Periodically checks for newly created pages. Each page starts its own flight."), MultipleEvents]
+    public Task<PollingEventResponse<DateMemory, List<PageEntity>>> OnPagesCreated(
         PollingEventRequest<DateMemory> request)
         => HandlePagesPolling(request,
             x => x.CreatedTime > request.Memory?.LastInteractionDate);
     
-    [BlueprintEventDefinition(BlueprintEvent.ContentCreatedOrUpdatedMultiple)]
-    [PollingEvent("On pages updated", "Monitors pages whose has updated within a specified time range.")]
-    public Task<PollingEventResponse<DateMemory, ListPagesResponse>> OnPagesUpdated(
+    [BlueprintEventDefinition(BlueprintEvent.ContentCreatedOrUpdated)]
+    [PollingEvent("On page updated", "Periodically checks for updated pages. Each page starts its own flight."), MultipleEvents]
+    public Task<PollingEventResponse<DateMemory, List<PageEntity>>> OnPagesUpdated(
         PollingEventRequest<DateMemory> request)
         => HandlePagesPolling(request,
             x => x.LastEditedTime > request.Memory?.LastInteractionDate);
 
-    [PollingEvent("On pages status changed",
+    [PollingEvent("On page status changed",
         Description =
-            "Monitors a database for pages whose status has changed to the desired value within a specified time range.")]
-    public Task<PollingEventResponse<PageStatusesMemory, ListPagesResponse>> OnPagesStatusChanged(
+            "Periodically checks a database for pages whose status has changed to the desired value. Each page starts its own flight."), MultipleEvents]
+    public Task<PollingEventResponse<PageStatusesMemory, List<PageEntity>>> OnPagesStatusChanged(
         PollingEventRequest<PageStatusesMemory> request,
         [PollingEventParameter] QueryPagesInDatabaseRequest queryRequest) =>
         HandlePagesStatusChangedPolling(request, queryRequest);
 
-    private async Task<PollingEventResponse<PageStatusesMemory, ListPagesResponse>> HandlePagesStatusChangedPolling(
+    private async Task<PollingEventResponse<PageStatusesMemory, List<PageEntity>>> HandlePagesStatusChangedPolling(
         PollingEventRequest<PageStatusesMemory> request,
         QueryPagesInDatabaseRequest queryRequest)
     {
@@ -65,7 +66,7 @@ public class PollingList(InvocationContext invocationContext) : NotionInvocable(
         return new()
         {
             FlyBird = pagesWithUpdatedStatuses.Any(),
-            Result = new(pageEntities),
+            Result = pageEntities,
             Memory = new()
             {
                 LastInteractionDate = DateTime.UtcNow,
@@ -74,7 +75,7 @@ public class PollingList(InvocationContext invocationContext) : NotionInvocable(
         };
     }
 
-    private async Task<PollingEventResponse<DateMemory, ListPagesResponse>> HandlePagesPolling(
+    private async Task<PollingEventResponse<DateMemory, List<PageEntity>>> HandlePagesPolling(
         PollingEventRequest<DateMemory> request, Func<PageResponse, bool> filter)
     {
         if (request.Memory == null)
@@ -92,6 +93,7 @@ public class PollingList(InvocationContext invocationContext) : NotionInvocable(
         var items =
             (await Client.SearchAll<PageResponse>(Creds, "page"))
             .Where(filter)
+            .DistinctBy(x => x.Id)
             .ToArray();
 
         if (items.Length == 0)
@@ -111,7 +113,7 @@ public class PollingList(InvocationContext invocationContext) : NotionInvocable(
             {
                 LastInteractionDate = DateTime.UtcNow
             },
-            Result = new(items.Select(x => new PageEntity(x)).ToList())
+            Result = items.Select(x => new PageEntity(x)).ToList()
         };
     }
 }

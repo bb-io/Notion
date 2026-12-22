@@ -103,9 +103,9 @@ Before you can connect you need to make sure that:
 
 ### Pages
 
-- **On pages created** Monitors pages whose has created within a specified time range. To allow Blackbird access to the newly created pages you should do so manually through the page options in Notion
-- **On pages updated** Monitors pages whose has updated within a specified time range.
-- **On pages status changed** Monitors a database for pages whose status has changed to the desired value within a specified time range.
+- **On page created** Periodically checks for newly created pages. Each page starts its own flight. To allow Blackbird access to the newly created pages you should do so manually through the page options in Notion
+- **On page updated** Periodically checks for updated pages. Each page starts its own flight.
+- **On page status changed** Periodically checks a database for pages whose status has changed to the desired value. Each page starts its own flight.
 - **On button clicked** triggers when a user clicks on a button in Notion. See setup instructions below.
 
 ## Triggering on button clicked
