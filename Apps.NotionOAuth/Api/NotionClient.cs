@@ -1,6 +1,7 @@
 using Apps.NotionOAuth.Constants;
 using Apps.NotionOAuth.Models.Request;
 using Apps.NotionOAuth.Models.Response;
+using Apps.NotionOAuth.Models.Response.Page;
 using Apps.NotionOAuth.Models.Response.View;
 using Blackbird.Applications.Sdk.Common.Authentication;
 using Blackbird.Applications.Sdk.Common.Exceptions;
@@ -18,6 +19,10 @@ public class NotionClient() : BlackBirdRestClient(new()
     MaxTimeout = 180000
 })
 {
+    // Search returns all page properties, so 100 pages take about 10 seconds and 10 pages less than one.
+    private const int RecentPagesBatchSize = 10;
+    private const int FirstPagesCount = 30;
+
     protected override JsonSerializerSettings? JsonSettings => JsonConfig.Settings;
 
     protected override Exception ConfigureErrorException(RestResponse response)
@@ -64,6 +69,42 @@ public class NotionClient() : BlackBirdRestClient(new()
         return results;
     }
     
+    /// <summary>
+    /// Reads the most recently edited pages first and stops at the first batch that ends before 'editedSince',
+    /// because reading a whole workspace takes minutes and search cannot filter by date.
+    /// The last batch can contain older pages.
+    /// </summary>
+    public async Task<List<PageResponse>> SearchPagesEditedSince(AuthenticationCredentialsProvider[] creds, DateTime editedSince)
+    {
+        string? cursor = null;
+
+        var results = new List<PageResponse>();
+        do
+        {
+            var response = await SearchPages(creds, new FilterRequest("page", cursor, sort: SearchSort.LastEditedFirst, pageSize: RecentPagesBatchSize));
+
+            results.AddRange(response.Results);
+            cursor = response.NextCursor;
+        } while (cursor is not null && results.LastOrDefault()?.LastEditedTime >= editedSince);
+
+        return results;
+    }
+
+    /// <summary>
+    /// Returns only the first batch: the best matches for the query or, without a query, the most recently edited pages.
+    /// </summary>
+    public async Task<List<PageResponse>> SearchFirstPages(AuthenticationCredentialsProvider[] creds, string? query)
+    {
+        var sort = string.IsNullOrWhiteSpace(query) ? SearchSort.LastEditedFirst : null;
+        var response = await SearchPages(creds, new FilterRequest("page", null, query, sort, FirstPagesCount));
+
+        return response.Results.ToList();
+    }
+
+    private Task<PaginationResponse<PageResponse>> SearchPages(AuthenticationCredentialsProvider[] creds, FilterRequest body)
+        => ExecuteWithErrorHandling<PaginationResponse<PageResponse>>(
+            new NotionRequest(ApiEndpoints.Search, Method.Post, creds).WithJsonBody(body, JsonSettings));
+
     public async Task<List<T>> Paginate<T>(RestRequest request)
     {
         string? cursor = null;
