@@ -10,6 +10,7 @@ using Blackbird.Applications.Sdk.Common.Authentication;
 using Blackbird.Applications.Sdk.Common.Invocation;
 using Blackbird.Applications.Sdk.Common.Polling;
 using Newtonsoft.Json.Linq;
+using Tests.Notion.Base;
 
 namespace Tests.Notion.Events;
 
@@ -46,7 +47,10 @@ public class MultiflightEventsTests
         var method = typeof(PollingList).GetMethod(methodName)!;
         var arguments = method.GetParameters().Select(p => Activator.CreateInstance(p.ParameterType)).ToArray();
 
-        dynamic poll = method.Invoke(new PollingList(OfflineContext), arguments)!;
+        var events = new PollingList(OfflineContext);
+        StubSearchClient.Attach(events, new StubSearchClient(pageSize: 1));
+
+        dynamic poll = method.Invoke(events, arguments)!;
         var response = await poll;
 
         Assert.IsFalse((bool)response.FlyBird);

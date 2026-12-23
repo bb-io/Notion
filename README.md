@@ -108,6 +108,10 @@ Before you can connect you need to make sure that:
 - **On page status changed** Periodically checks a database for pages whose status has changed to the desired value. Each page starts its own flight.
 - **On button clicked** triggers when a user clicks on a button in Notion. See setup instructions below.
 
+> Notion adds new and edited pages to its search with a delay, so *On page created* and *On page updated* can pick up a change one or more polls later. Edits of the same page within one minute count as one update.
+>
+> Page dropdowns show the 30 most recently edited pages. Type a part of the page title to find any other page.
+
 ## Triggering on button clicked
 
 1. Create a Bird that starts with the event *On button clicked*

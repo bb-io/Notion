@@ -14,18 +14,22 @@ namespace Apps.NotionOAuth.PollingEvents;
 [PollingEventList("Pages")]
 public class PollingList(InvocationContext invocationContext) : NotionInvocable(invocationContext)
 {
+    // Notion adds changes to its search index with a delay and rounds dates to minutes,
+    // so every poll looks this far back again and skips the pages it has already seen.
+    private static readonly TimeSpan SearchDelay = TimeSpan.FromMinutes(10);
+
     [PollingEvent("On page created", "Periodically checks for newly created pages. Each page starts its own flight."), MultipleEvents]
     public Task<PollingEventResponse<DateMemory, List<PageEntity>>> OnPagesCreated(
         PollingEventRequest<DateMemory> request)
         => HandlePagesPolling(request,
-            x => x.CreatedTime > request.Memory?.LastInteractionDate);
+            x => x.CreatedTime);
     
     [BlueprintEventDefinition(BlueprintEvent.ContentCreatedOrUpdated)]
     [PollingEvent("On page updated", "Periodically checks for updated pages. Each page starts its own flight."), MultipleEvents]
     public Task<PollingEventResponse<DateMemory, List<PageEntity>>> OnPagesUpdated(
         PollingEventRequest<DateMemory> request)
         => HandlePagesPolling(request,
-            x => x.LastEditedTime > request.Memory?.LastInteractionDate);
+            x => x.LastEditedTime);
 
     [PollingEvent("On page status changed",
         Description =
@@ -76,44 +80,44 @@ public class PollingList(InvocationContext invocationContext) : NotionInvocable(
     }
 
     private async Task<PollingEventResponse<DateMemory, List<PageEntity>>> HandlePagesPolling(
-        PollingEventRequest<DateMemory> request, Func<PageResponse, bool> filter)
+        PollingEventRequest<DateMemory> request, Func<PageResponse, DateTime?> getChangeTime)
     {
-        if (request.Memory == null)
-        {
-            return new()
-            {
-                FlyBird = false,
-                Memory = new()
-                {
-                    LastInteractionDate = DateTime.UtcNow
-                }
-            };
-        }
+        var pollingTime = DateTime.UtcNow;
+        var rememberSince = pollingTime - SearchDelay;
+        var changedSince = GetChangedSince(request.Memory);
+        var searchSince = changedSince < rememberSince ? changedSince.Value : rememberSince;
 
-        var items =
-            (await Client.SearchAll<PageResponse>(Creds, "page"))
-            .Where(filter)
+        var pages = (await Client.SearchPagesEditedSince(Creds, searchSince))
             .DistinctBy(x => x.Id)
-            .ToArray();
+            .ToList();
+        var seenPages = request.Memory?.SeenPages ?? [];
 
-        if (items.Length == 0)
-            return new()
-            {
-                FlyBird = false,
-                Memory = new()
-                {
-                    LastInteractionDate = DateTime.UtcNow
-                }
-            };
+        // The first poll has no 'changedSince', so it only stores the baseline.
+        var items = pages
+            .Where(x => getChangeTime(x) > changedSince)
+            .Where(x => !seenPages.Contains(ToSeenPage(x, getChangeTime)))
+            .Select(x => new PageEntity(x))
+            .ToList();
 
         return new()
         {
-            FlyBird = true,
+            FlyBird = items.Count > 0,
             Memory = new()
             {
-                LastInteractionDate = DateTime.UtcNow
+                LastInteractionDate = pollingTime,
+                SeenPages = pages
+                    .Select(x => ToSeenPage(x, getChangeTime))
+                    .Union(seenPages)
+                    .Where(x => x.ChangedAt > rememberSince)
+                    .ToList()
             },
-            Result = items.Select(x => new PageEntity(x)).ToList()
+            Result = items.Count > 0 ? items : null
         };
     }
+
+    private static DateTime? GetChangedSince(DateMemory? memory)
+        => memory?.SeenPages is null ? memory?.LastInteractionDate : memory.LastInteractionDate - SearchDelay;
+
+    private static SeenPage ToSeenPage(PageResponse page, Func<PageResponse, DateTime?> getChangeTime)
+        => new() { PageId = page.Id, ChangedAt = getChangeTime(page) ?? default };
 }
