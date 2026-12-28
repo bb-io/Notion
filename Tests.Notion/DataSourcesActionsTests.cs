@@ -45,4 +45,35 @@ public class DataSourcesActionsTests : TestBase
                 $"Last Edited Time: {page.LastEditedTime}");
         }
     }
+
+    [TestMethod]
+    public async Task SearchPagesByTextPropertyValues_ValidRequest_Success()
+    {
+        // Arrange
+        var action = new DataSourcesActions(InvocationContext);
+        var dataSource = new DataSourceRequest
+        {
+            DataSourceId = "3bba9644-cf02-8227-9934-8758791aa746"
+        };
+        const string expectedUrl = "https://app.fireflies.ai/view/01M3791M6KTD09PWB2G8X03TNQ";
+        var input = new SearchPagesByTextPropertyValuesRequest
+        {
+            PropertyId = "%3BUKF", // Link to recording (url)
+            Values = [expectedUrl, "__non_existent_test_value__"]
+        };
+
+        // Act
+        var result = await action.SearchPagesByTextPropertyValues(dataSource, input);
+
+        // Assert
+        Assert.IsNotNull(result);
+        Assert.AreEqual(result.PageIds.Count, result.Values.Count);
+        Assert.IsTrue(result.PageIds.Count > 0, "Expected at least one matching page.");
+        Assert.IsTrue(result.Values.All(v => v == expectedUrl));
+        Assert.IsTrue(result.FullResultsReturned);
+
+        Console.WriteLine($"FullResultsReturned: {result.FullResultsReturned}");
+        for (int i = 0; i < result.PageIds.Count; i++)
+            Console.WriteLine($"Match #{i + 1}: PageId={result.PageIds[i]}, Value={result.Values[i]}");
+    }
 }
