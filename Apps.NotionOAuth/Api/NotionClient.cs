@@ -22,6 +22,7 @@ public class NotionClient() : BlackBirdRestClient(new()
     // Search returns all page properties, so 100 pages take about 10 seconds and 10 pages less than one.
     private const int RecentPagesBatchSize = 10;
     private const int FirstPagesCount = 30;
+    private const string QueryResultLimitReachedReason = "query_result_limit_reached";
 
     protected override JsonSerializerSettings? JsonSettings => JsonConfig.Settings;
 
@@ -166,6 +167,59 @@ public class NotionClient() : BlackBirdRestClient(new()
 
         return results;
     }
+
+    public async Task<(List<T> Results, bool QueryResultLimitReached)> PaginateQuery<T>(
+        string endpoint,
+        AuthenticationCredentialsProvider[] creds,
+        Dictionary<string, object>? body = null,
+        IEnumerable<string>? filterProperties = null)
+    {
+        string? cursor = null;
+        var queryResultLimitReached = false;
+        var encodedFilterProperties = filterProperties?
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Select(NormalizeFilterProperty)
+            .ToList();
+
+        var results = new List<T>();
+        do
+        {
+            var request = new NotionRequest(endpoint, Method.Post, creds);
+
+            if (encodedFilterProperties is not null)
+            {
+                foreach (var property in encodedFilterProperties)
+                    request.AddQueryParameter("filter_properties", property, encode: false);
+            }
+
+            Dictionary<string, object>? requestBody = body is not null
+                ? new Dictionary<string, object>(body)
+                : null;
+
+            if (cursor is not null)
+            {
+                requestBody ??= new Dictionary<string, object>();
+                requestBody["start_cursor"] = cursor;
+            }
+
+            if (requestBody is not null && requestBody.Count > 0)
+                request.WithJsonBody(requestBody, JsonSettings);
+
+            var response = await ExecuteWithErrorHandling<PaginationResponse<T>>(request);
+
+            results.AddRange(response.Results);
+
+            if (string.Equals(response.RequestStatus?.IncompleteReason, QueryResultLimitReachedReason, StringComparison.OrdinalIgnoreCase))
+                queryResultLimitReached = true;
+
+            cursor = response.HasMore ? response.NextCursor : null;
+        } while (!string.IsNullOrEmpty(cursor));
+
+        return (results, queryResultLimitReached);
+    }
+
+    private static string NormalizeFilterProperty(string propertyId)
+        => Uri.EscapeDataString(Uri.UnescapeDataString(propertyId));
 
     public async Task<List<T>> QueryView<T>(
         string viewId,

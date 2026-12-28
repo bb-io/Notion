@@ -54,6 +54,11 @@ Before you can connect you need to make sure that:
 - **Search pages in database (deprecated)** returns a list of all child `Pages` in the database. You can filter the list by create/edited time. Use 'Search pages in data source' instead
 - **Create/Get database**
 
+### Data sources
+
+- **Search pages in datasource** returns a list of pages in a specific data source.
+- **Search pages by text property values** searches pages in a data source matching a list of text property values, returning aligned page IDs, matched values, and whether full results were returned.
+
 ### Pages
 
 - **Search pages** returns a list of all pages in the workspace. You can filter the list by create/edited time.
